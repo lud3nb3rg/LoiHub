@@ -1,9 +1,9 @@
 // Endpoint de recherche : GET /api/search?q=...
-// Interroge les 3 index Meilisearch en une seule requête (multiSearch) et
-// renvoie des résultats groupés par catégorie : dossiers / amendements / députés.
+// Interroge les 3 index Elasticsearch en parallèle et renvoie des résultats
+// groupés par catégorie : dossiers / amendements / députés.
 
 import { NextResponse } from "next/server";
-import { meili, INDEX, type DossierDoc, type AmendementDoc, type DeputeDoc } from "@/lib/meili";
+import { elastic, INDEX, type DossierDoc, type AmendementDoc, type DeputeDoc } from "@/lib/elastic";
 
 export const dynamic = "force-dynamic";
 
@@ -21,24 +21,37 @@ export async function GET(request: Request) {
   if (!q) return NextResponse.json(empty);
 
   try {
-    const { results } = await meili.multiSearch({
-      queries: [
-        { indexUid: INDEX.dossiers, q, limit: 5 },
-        { indexUid: INDEX.amendements, q, limit: 6, attributesToHighlight: ["extrait"] },
-        { indexUid: INDEX.deputes, q, limit: 5 },
-      ],
-    });
+    const [dossiers, amendements, deputes] = await Promise.all([
+      elastic.search<DossierDoc>({
+        index: INDEX.dossiers,
+        size: 5,
+        query: { multi_match: { query: q, fields: ["titre"] } },
+      }),
+      elastic.search<AmendementDoc>({
+        index: INDEX.amendements,
+        size: 6,
+        query: {
+          multi_match: {
+            query: q,
+            fields: ["numero", "auteur", "article", "extrait", "dossierTitre"],
+          },
+        },
+      }),
+      elastic.search<DeputeDoc>({
+        index: INDEX.deputes,
+        size: 5,
+        query: { multi_match: { query: q, fields: ["nom", "groupe"] } },
+      }),
+    ]);
 
-    // multiSearch renvoie les résultats dans l'ordre des queries.
-    const [dossiers, amendements, deputes] = results;
     return NextResponse.json({
       query: q,
-      dossiers: dossiers.hits as DossierDoc[],
-      amendements: amendements.hits as AmendementDoc[],
-      deputes: deputes.hits as DeputeDoc[],
+      dossiers: dossiers.hits.hits.map((hit) => hit._source as DossierDoc),
+      amendements: amendements.hits.hits.map((hit) => hit._source as AmendementDoc),
+      deputes: deputes.hits.hits.map((hit) => hit._source as DeputeDoc),
     } satisfies SearchResponse);
   } catch (e) {
-    // Recherche indisponible (index pas encore construit, Meili down…) -> réponse vide,
+    // Recherche indisponible (index pas encore construit, Elasticsearch down…) -> réponse vide,
     // le front dégrade proprement au lieu de planter.
     console.error("[/api/search] échec :", e);
     return NextResponse.json(empty, { status: 200 });

@@ -22,7 +22,7 @@ make up
 
 Cette commande :
 1. démarre PostgreSQL et restaure le dump au premier lancement (amendements, députés, textes de loi, scrutins & votes, exposés des motifs, cosignataires) ;
-2. démarre Meilisearch et **indexe la recherche** (lois / amendements / députés) ;
+2. démarre Elasticsearch et **indexe la recherche** (lois / amendements / députés) ;
 3. démarre le front Next.js.
 
 Puis ouvrir **http://localhost:3000**.
@@ -36,6 +36,7 @@ Puis ouvrir **http://localhost:3000**.
 | `make re` | `down` puis `up` |
 | `make fclean` | Arrête **et réinitialise la base** (le dump est re-restauré au prochain `up`) |
 | `make index` | Ré-indexe la recherche à la demande, sans redémarrer la stack |
+| `make start` | Lance seulement le front Next.js localement |
 
 Sans `make`, l'équivalent de `make up` est `docker compose up -d --build --remove-orphans`.
 
@@ -46,8 +47,7 @@ Toutes ont une valeur par défaut ; rien n'est requis pour démarrer.
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `APP_PORT` | `3000` | Port exposé du front |
-| `MEILI_PORT` | `7700` | Port exposé de Meilisearch |
-| `MEILI_MASTER_KEY` | `loihub-dev-master-key` | Clé maître Meilisearch |
+| `ELASTICSEARCH_PORT` | `9200` | Port exposé d'Elasticsearch |
 | `MISTRAL_API_KEY` | — | Active le résumé d'amendement par IA (facultatif) |
 
 ---
@@ -56,7 +56,7 @@ Toutes ont une valeur par défaut ; rien n'est requis pour démarrer.
 
 ```
 .
-├── docker-compose.yml      # stack complète : db + meilisearch + indexer + web
+├── docker-compose.yml      # stack complète : db + elasticsearch + indexer + web
 ├── Makefile                # raccourcis (up / down / re / fclean / index)
 ├── docker/seed/            # dump PostgreSQL restauré automatiquement
 ├── hackathon-an-2026/      # contexte & présentation du projet
@@ -74,7 +74,7 @@ L'application est **entièrement contenue dans [`src/front/`](src/front/)** (cod
 | Framework | Next.js 16 (App Router) · React 19 · TypeScript |
 | UI | Tailwind CSS v4 · design inspiré du Système de Design de l'État (DSFR) |
 | Base de données | PostgreSQL 17 · Prisma |
-| Recherche | Meilisearch |
+| Recherche | Elasticsearch |
 | Orchestration | Docker Compose |
 
 ---
@@ -86,7 +86,7 @@ L'application est **entièrement contenue dans [`src/front/`](src/front/)** (cod
 - **Explorateur de texte** — sommaire Titre › Chapitre › Article ; à chaque étape du parcours, le texte de l'article **tel qu'il était** à cette date, avec le diff ligne à ligne introduit par rapport à la version précédente.
 - **Amendements** — dispositif intégral, exposé des motifs, auteur, cosignataires, statut.
 - **Députés** — annuaire, profil, bilan de votes et activité.
-- **Recherche instantanée** sur les lois, amendements et députés (Meilisearch).
+- **Recherche instantanée** sur les lois, amendements et députés (Elasticsearch).
 
 ---
 
@@ -105,11 +105,17 @@ Catalogue de référence : [Hackathon AN 2026 — Ressources](https://hackathon2
 
 ## Développement local (hors Docker)
 
-Le chemin recommandé reste `make up`. Pour travailler directement sur le front, il faut néanmoins une base PostgreSQL et un Meilisearch accessibles (par ex. lancés via `docker compose up -d db meilisearch`) :
+Le chemin recommandé reste `make up`. Pour travailler directement sur le front, il faut néanmoins une base PostgreSQL et un Elasticsearch accessibles (par ex. lancés via `docker compose up -d db elasticsearch`) :
 
 ```bash
 cd src/front
 npm install
-# renseigner DATABASE_URL, MEILI_HOST, MEILI_MASTER_KEY (voir docker-compose.yml)
+# renseigner DATABASE_URL, ELASTICSEARCH_URL (voir docker-compose.yml)
 npm run dev
+```
+
+Pour un démarrage local en production, copie d'abord [`src/front/.env.local.example`](src/front/.env.local.example) vers `src/front/.env.local`, puis lance :
+
+```bash
+make start
 ```

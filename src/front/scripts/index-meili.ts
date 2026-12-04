@@ -1,7 +1,7 @@
-// Indexation Meilisearch — lancée automatiquement au `make up` (service `indexer`
-// du docker-compose) et à la demande via `make index`.
+// Indexation Elasticsearch — lancée automatiquement au `make up` (service
+// `indexer` du docker-compose) et à la demande via `make index`.
 //
-// Lit la base Postgres (Prisma) et pousse 3 collections dans Meilisearch :
+// Lit la base Postgres (Prisma) et pousse 3 collections dans Elasticsearch :
 //   - dossiers    (2 900+ dossiers législatifs, cherchables par titre)
 //   - amendements (121k, cherchables par numéro / auteur / article / extrait)
 //   - deputes     (577 parlementaires, cherchables par nom / groupe)
@@ -9,14 +9,7 @@
 // Idempotent : on peut le relancer, les documents sont remplacés par `id`.
 
 import { PrismaClient } from "../src/generated/prisma";
-import {
-  meili,
-  ensureIndex,
-  INDEX,
-  type DossierDoc,
-  type AmendementDoc,
-  type DeputeDoc,
-} from "../src/lib/meili";
+import { elastic, ensureIndex, INDEX, type DossierDoc, type AmendementDoc, type DeputeDoc } from "../src/lib/elastic";
 
 const prisma = new PrismaClient();
 
@@ -50,13 +43,17 @@ function statutLabel(status: string, sort: string | null): string {
 
 const BATCH = 5000;
 
-async function addInBatches<T extends Record<string, any>>(uid: string, docs: T[]) {
+type IndexedDoc = { id: string };
+
+async function addInBatches<T extends IndexedDoc>(uid: string, docs: T[]) {
   for (let i = 0; i < docs.length; i += BATCH) {
     const slice = docs.slice(i, i + BATCH);
-    await meili.index<T>(uid).addDocuments(slice).waitTask({ timeout: 120_000 });
+    const operations = slice.flatMap((doc) => [{ index: { _index: uid, _id: doc.id } }, doc]);
+    await elastic.bulk({ operations });
     process.stdout.write(`  ${uid}: ${Math.min(i + BATCH, docs.length)}/${docs.length}\r`);
   }
   if (docs.length) process.stdout.write("\n");
+  await elastic.indices.refresh({ index: uid });
 }
 
 // ---------------------------- Députés ----------------------------
@@ -162,11 +159,13 @@ async function indexAmendements() {
       };
     });
 
-    await meili.index<AmendementDoc>(INDEX.amendements).addDocuments(docs).waitTask({ timeout: 180_000 });
+    const operations = docs.flatMap((doc) => [{ index: { _index: INDEX.amendements, _id: doc.id } }, doc]);
+    await elastic.bulk({ operations });
     total += rows.length;
     process.stdout.write(`  amendements: ${total} indexés\r`);
   }
   process.stdout.write("\n");
+  await elastic.indices.refresh({ index: INDEX.amendements });
   console.log(`  ${total} amendements indexés.`);
 }
 
@@ -190,8 +189,8 @@ async function attendreBase(essais = 30) {
 
 async function main() {
   const t0 = Date.now();
-  console.log(`Indexation Meilisearch -> ${process.env.MEILI_HOST ?? "http://localhost:7700"}`);
-  await meili.health(); // échoue vite si le serveur n'est pas joignable
+  console.log(`Indexation Elasticsearch -> ${process.env.ELASTICSEARCH_URL ?? "http://localhost:9200"}`);
+  await elastic.ping(); // échoue vite si le serveur n'est pas joignable
   await attendreBase();
 
   await indexDeputes();

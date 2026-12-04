@@ -12,7 +12,7 @@ const STACK = [
   { couche: "Framework", techno: "Next.js 16 (App Router) · React 19" },
   { couche: "UI", techno: "Tailwind CSS 4 · GSAP" },
   { couche: "ORM / DB", techno: "Prisma + PostgreSQL" },
-  { couche: "Recherche", techno: "Meilisearch (lois, amendements, députés)" },
+  { couche: "Recherche", techno: "Elasticsearch (lois, amendements, députés)" },
   { couche: "Résumé en langage clair", techno: "IA générative (Mistral)" },
   { couche: "Déploiement", techno: "Docker · AWS App Runner + ECR" },
 ];
